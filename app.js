@@ -12,7 +12,6 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocket.Server({ server });
 let waitList = [];
 
-// 更新在线人数
 function sendOnlineNum(){
   const num = wss.clients.size;
   wss.clients.forEach(client=>{
@@ -54,7 +53,6 @@ wss.on('connection', (ws) => {
         }
       }
 
-      // 用户主动取消匹配（超时/重新匹配）
       if(msg.type === 'cancelMatch'){
         waitList = waitList.filter(u => u.ws !== ws);
       }
