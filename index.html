@@ -176,7 +176,7 @@ const MATCH_TIMEOUT = 60000; // 60秒超时
 
 // 初始化连接 + 断线重连
 function initWS(){
-  ws = new WebSocket('ws://'+location.host);
+  ws = new WebSocket('wss://'+location.host);
 
   ws.onopen = ()=>{
     isConnected = true;
