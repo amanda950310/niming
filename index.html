@@ -186,7 +186,7 @@ const MAX_TEXT = 100;
 const MATCH_TIMEOUT = 60000;
 
 function initWS(){
-  ws = new WebSocket('ws://'+location.host);
+  ws = new WebSocket('wss://'+location.host);
 
   ws.onopen = ()=>{
     isConnected = true;
