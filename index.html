@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>匿名1v1私密匹配聊天</title>
+<style>
+*{box-sizing:border-box;font-family:"Microsoft YaHei",Arial;margin:0;padding:0}
+body{
+  max-width:600px;
+  margin:40px auto;
+  padding:20px;
+  background:#0a0a0e;
+  color:#e2e8f0;
+}
+h2{
+  text-align:center;
+  color:#f1f5f9;
+  margin-bottom:10px;
+  font-weight:600;
+  letter-spacing:2px;
+}
+.online{
+  text-align:center;
+  color:#94a3b8;
+  margin-bottom:24px;
+  font-size:14px;
+}
+.card{
+  background:#12121a;
+  border-radius:16px;
+  padding:24px;
+  box-shadow:0 0 20px rgba(99, 102, 241, 0.15);
+  border:1px solid #1e1e2f;
+}
+.box{margin:16px 0;font-size:16px;color:#cbd5e1}
+.radio-group{margin-top:8px;display:flex;gap:20px}
+label{cursor:pointer;color:#cbd5e1}
+input[name="nick"]{
+  width:100%;
+  padding:10px 12px;
+  border:1px solid #2a2a3f;
+  border-radius:10px;
+  margin-top:8px;
+  font-size:15px;
+  background:#1a1a28;
+  color:#e2e8f0;
+  outline:none;
+}
+input[name="nick"]:focus{
+  border-color:#6366f1;
+  box-shadow:0 0 8px rgba(99,102,241,0.3);
+}
+button{
+  padding:12px 24px;
+  margin:8px 4px;
+  cursor:pointer;
+  border:none;
+  border-radius:10px;
+  background:#4f46e5;
+  color:#fff;
+  font-size:15px;
+  transition:0.2s;
+}
+button:hover{background:#4338ca;box-shadow:0 0 12px rgba(79,70,229,0.4)}
+button.secondary{background:#27273a;color:#cbd5e1}
+button.secondary:hover{background:#333347}
+#chatBox{
+  height:340px;
+  border:1px solid #2a2a3f;
+  border-radius:12px;
+  padding:14px;
+  overflow-y:auto;
+  margin:12px 0;
+  background:#0f0f17;
+}
+.msg{margin:8px 0;line-height:1.5}
+.me{
+  color:#fff;
+  text-align:right;
+  background:#4f46e5;
+  padding:8px 12px;
+  border-radius:12px 12px 2px 12px;
+  margin-left:auto;
+  max-width:75%;
+  display:inline-block;
+}
+.other{
+  color:#e2e8f0;
+  background:#222234;
+  padding:8px 12px;
+  border-radius:12px 12px 12px 2px;
+  margin-right:auto;
+  max-width:75%;
+  display:inline-block;
+}
+.input-area{display:flex;gap:8px;margin-top:10px}
+#input{
+  flex:1;
+  padding:12px 14px;
+  border:1px solid #2a2a3f;
+  border-radius:10px;
+  font-size:15px;
+  background:#1a1a28;
+  color:#e2e8f0;
+  outline:none;
+}
+#input:focus{
+  border-color:#6366f1;
+  box-shadow:0 0 8px rgba(99,102,241,0.3);
+}
+#tip{
+  color:#f87171;
+  font-size:14px;
+  text-align:center;
+  margin:10px 0;
+}
+/* 滚动条美化 */
+#chatBox::-webkit-scrollbar{width:4px}
+#chatBox::-webkit-scrollbar-thumb{background:#333347;border-radius:4px}
+</style>
+</head>
+<body>
+<h2>匿名1v1私密匹配聊天</h2>
+<div class="online">在线人数：<span id="onlineNum">0</span> 人</div>
+<div class="card">
+  <div id="setBox">
+    <div class="box">
+      你的昵称：
+      <input type="text" name="nick" id="nick" placeholder="取个昵称，2-10字" maxlength="10">
+    </div>
+    <div class="box">
+      我的性别：
+      <div class="radio-group">
+        <label><input type="radio" name="self" value="男" checked> 男</label>
+        <label><input type="radio" name="self" value="女"> 女</label>
+      </div>
+    </div>
+    <div class="box">
+      匹配对方性别：
+      <div class="radio-group">
+        <label><input type="radio" name="want" value="男"> 男</label>
+        <label><input type="radio" name="want" value="女" checked> 女</label>
+      </div>
+    </div>
+    <div style="text-align:center;margin-top:20px">
+      <button onclick="startMatch()">开始私密匹配</button>
+    </div>
+  </div>
+
+  <div id="waitBox" style="display:none;text-align:center;padding:20px 0;color:#a5b4fc">
+    正在隐秘匹配中，请稍候...
+  </div>
+
+  <div id="chatBoxWrap" style="display:none">
+    <div id="chatBox"></div>
+    <div id="tip"></div>
+    <div class="input-area">
+      <input type="text" id="input" placeholder="输入私密消息，回车发送（最多100字）" maxlength="100">
+      <button onclick="send()">发送</button>
+    </div>
+    <div style="text-align:center;margin-top:12px">
+      <button class="secondary" onclick="reMatch()">重新匹配</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let ws;
+let selfGender,wantGender,nickName;
+let reconnectTimer = null;
+let matchTimer = null; // 匹配超时计时器
+let isConnected = false;
+const MAX_TEXT = 100;
+const MATCH_TIMEOUT = 60000; // 60秒超时
+
+// 初始化连接 + 断线重连
+function initWS(){
+  ws = new WebSocket('ws://'+location.host);
+
+  ws.onopen = ()=>{
+    isConnected = true;
+    clearTimeout(reconnectTimer);
+    console.log("已连接");
+    if(!document.getElementById('waitBox').style.display.includes('none')){
+      ws.send(JSON.stringify({type:'set',self:selfGender,want:wantGender,nick:nickName}));
+    }
+  }
+
+  ws.onclose = ()=>{
+    isConnected = false;
+    document.getElementById('tip').innerText = "连接断开，正在重连...";
+    reconnectTimer = setTimeout(()=>initWS(),2000);
+  }
+
+  ws.onerror = ()=>{
+    isConnected = false;
+    document.getElementById('tip').innerText = "网络异常，正在重连...";
+    reconnectTimer = setTimeout(()=>initWS(),2000);
+  }
+
+  ws.onmessage = e=>{
+    const d = JSON.parse(e.data);
+    if(d.type==='waiting'){
+      document.getElementById('waitBox').innerText='正在隐秘匹配...';
+    }
+    if(d.type==='match'){
+      clearTimeout(matchTimer); // 匹配成功，清除超时计时
+      document.getElementById('waitBox').style.display='none';
+      document.getElementById('chatBoxWrap').style.display='block';
+      document.getElementById('tip').innerText = "";
+    }
+    if(d.type==='chat'){
+      document.getElementById('chatBox').innerHTML += `<div class="msg other">${d.nick}：${d.text}</div>`;
+      document.getElementById('chatBox').scrollTop=9999;
+    }
+    if(d.type==='partnerLeave'){
+      document.getElementById('tip').innerText = "对方已离开，可重新匹配";
+    }
+    if(d.type==='online'){
+      document.getElementById('onlineNum').innerText = d.num;
+    }
+  }
+}
+
+initWS();
+
+function startMatch(){
+  nickName = document.getElementById('nick').value.trim();
+  selfGender = document.querySelector('input[name="self"]:checked').value;
+  wantGender = document.querySelector('input[name="want"]:checked').value;
+
+  if(nickName.length<2 || nickName.length>10){
+    document.getElementById('tip').innerText = "昵称2-10个字";
+    return;
+  }
+
+  // 重置界面
+  document.getElementById('setBox').style.display='none';
+  document.getElementById('waitBox').style.display='block';
+  document.getElementById('chatBoxWrap').style.display='none';
+  document.getElementById('chatBox').innerHTML = '';
+  document.getElementById('tip').innerText = "";
+
+  // 清除旧的超时计时器
+  clearTimeout(matchTimer);
+
+  // 匹配超时逻辑
+  matchTimer = setTimeout(()=>{
+    document.getElementById('waitBox').innerText = "匹配超时，暂无匹配用户，请重新匹配";
+    document.getElementById('setBox').style.display='block';
+    document.getElementById('waitBox').style.display='none';
+    // 通知后端移除自己
+    if(isConnected){
+      ws.send(JSON.stringify({type:'cancelMatch'}));
+    }
+  }, MATCH_TIMEOUT);
+
+  if(isConnected){
+    ws.send(JSON.stringify({type:'set',self:selfGender,want:wantGender,nick:nickName}));
+  }else{
+    document.getElementById('waitBox').innerText = "正在连接服务器...";
+  }
+}
+
+function reMatch(){
+  clearTimeout(matchTimer);
+  if(ws.partner) ws.partner.close();
+  startMatch();
+}
+
+function send(){
+  const t = document.getElementById('input').value.trim();
+  if(!t){
+    document.getElementById('tip').innerText = "不能发送空消息";
+    return;
+  }
+  if(t.length>MAX_TEXT){
+    document.getElementById('tip').innerText = `最多${MAX_TEXT}字`;
+    return;
+  }
+  if(!isConnected){
+    document.getElementById('tip').innerText = "未连接，无法发送";
+    return;
+  }
+  ws.send(JSON.stringify({type:'chat',text:t,nick:nickName}));
+  document.getElementById('chatBox').innerHTML += `<div class="msg me">${nickName}：${t}</div>`;
+  document.getElementById('chatBox').scrollTop=9999;
+  document.getElementById('input').value='';
+  document.getElementById('tip').innerText = "";
+}
+
+// 回车发送
+document.getElementById('input').onkeydown=e=>{
+  if(e.key==='Enter')send();
+}
+</script>
+</body>
+</html>
